@@ -272,7 +272,7 @@ async fn verbosity_quiet_sends_error_log_level() {
     );
 }
 
-/// `stream_progress` must send `?log_level=warn` for Normal verbosity.
+/// `stream_progress` must send `?log_level=info` for Normal verbosity.
 #[tokio::test]
 async fn verbosity_normal_sends_info_log_level() {
     use remerge::verbosity::Verbosity;

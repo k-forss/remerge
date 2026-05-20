@@ -366,10 +366,15 @@ impl RemergeClient {
                     let frame = header
                         .encode_with_payload(chunk)
                         .context("Failed to encode snapshot chunk frame")?;
-                    let send_started = std::time::Instant::now();
                     ws.send(Message::Binary(frame.into())).await.with_context(|| {
                         format!("Failed to send blob chunk {next_sequence} for {digest}")
                     })?;
+                    // Measure server turnaround time (from when the frame was
+                    // fully handed to the OS until the ack arrives), not
+                    // transmission time.  Including transmission time causes
+                    // large frames to exceed the slow-ack threshold on their
+                    // own and cascade into unnecessary chunk-size shrinking.
+                    let send_started = std::time::Instant::now();
 
                     let ack = Self::recv_blob_upload_control_with_timeout(
                         &mut ws,
@@ -889,7 +894,7 @@ impl RemergeClient {
     /// Print a forwarded worker log event based on the current verbosity.
     ///
     /// Quiet     → Error only
-    /// Normal    → Warn + Error only
+    /// Normal    → Error, Warn, and Info
     /// Verbose+  → all events the server forwarded
     fn print_log_event(event: &LogEvent, verbosity: crate::verbosity::Verbosity) {
         if !log_event_is_visible(event, verbosity) {

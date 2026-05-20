@@ -212,7 +212,7 @@ PTY relay already provides. Our CLI layers phase messages and a status bar on to
 ### Tasks
 
 - [✓] D1 · Change `Verbosity::Normal` `rust_log_level()` return value from
-  `"error"` to `"warn"`.
+  `"error"` to `"info"`.
 - [✓] D2 · In `crates/worker/src/builder.rs`, make sync step `--quiet` flag
   conditional: omit it when `emerge_args` contains `--verbose` or `-v`.
 - [✓] D3 · Same treatment for `crates/worker/src/crossdev.rs`.

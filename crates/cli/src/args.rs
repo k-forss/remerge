@@ -44,7 +44,7 @@ pub async fn reconcile_final_state_parity_into(
     }
 
     eprintln!(
-        "Reconciling final-state parity for {} file(s), {} director(ies), and {} symlink(s)…",
+        "Reconciling final-state parity for {} file(s), {} director(y/ies), and {} symlink(s)…",
         result.parity_manifest.files.len(),
         result.parity_manifest.directories.len(),
         result.parity_manifest.symlinks.len()

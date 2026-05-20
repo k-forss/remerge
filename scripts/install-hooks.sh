@@ -2,13 +2,20 @@
 # Install the version-controlled git hooks from .git-hooks/ into .git/hooks/.
 #
 # Run once after cloning:  scripts/install-hooks.sh
+#
+# Works with both regular clones and git worktrees (where .git is a file
+# rather than a directory).
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(dirname "$SCRIPT_DIR")"
 HOOK_SRC="$REPO_DIR/.git-hooks"
-HOOK_DST="$REPO_DIR/.git/hooks"
+
+# Derive the hooks directory from git itself so the script works in
+# worktrees (where .git is a file, not a directory) and other non-standard
+# setups (e.g. $GIT_DIR env var, bare repos used with worktrees).
+HOOK_DST="$(git -C "$REPO_DIR" rev-parse --git-path hooks)"
 
 # Ensure the hooks directory exists (may be absent in a fresh worktree or if
 # hooks were manually removed).

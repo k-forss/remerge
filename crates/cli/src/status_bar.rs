@@ -137,9 +137,22 @@ impl StatusBar {
     ///
     /// Call this after reading portage config if the real verbosity (which
     /// considers `EMERGE_DEFAULT_OPTS` from `make.conf`) turns out to be
-    /// quiet.  All subsequent [`set_phase`] calls will be no-ops.
+    /// quiet.  All subsequent [`set_phase`] calls will be no-ops, and the
+    /// background redraw task (Tty mode) is stopped immediately.
     pub fn silence(&self) {
         self.silenced.store(true, Ordering::Relaxed);
+        // In Tty mode the background redraw task only checks `state.finished`
+        // to decide whether to stop.  Set it (and hide the bar) so the task
+        // exits on the next tick and no further ANSI output is produced.
+        if self.mode == StatusBarMode::Tty {
+            let mut state = self.state.lock().unwrap();
+            state.finished = true;
+            state.hidden = true;
+            state.phase.clear();
+            drop(state);
+            let _out = self.output_lock.lock().unwrap();
+            clear_line();
+        }
     }
 
     /// Set the current phase label and make the bar visible.
