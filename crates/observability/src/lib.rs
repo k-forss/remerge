@@ -55,7 +55,7 @@ pub fn init_tracing_with_ws_log(
     global::set_tracer_provider(provider.clone());
 
     let telemetry_layer = tracing_opentelemetry::layer().with_tracer(tracer);
-    let env_filter = EnvFilter::from_default_env();
+    let env_filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("warn"));
 
     if json {
         tracing_subscriber::registry()

@@ -79,10 +79,13 @@ pub async fn build_packages(workorder: &Workorder, emerge_cmd: &str) -> Result<(
     // Detect whether the client requested verbose output so the portage sync
     // step can omit its own --quiet suppression and let the operator see
     // rsync/git output in the PTY stream.
-    let verbose = workorder
-        .emerge_args
-        .iter()
-        .any(|a| a == "--verbose" || a == "-v");
+    let verbose = workorder.emerge_args.iter().any(|a| {
+        matches!(a.as_str(), "--verbose" | "-v")
+            || (a.starts_with('-')
+                && !a.starts_with("--")
+                && a.len() > 1
+                && a[1..].chars().all(|c| c == 'v'))
+    });
 
     // Sync the portage tree first.
     sync_portage(verbose).await?;

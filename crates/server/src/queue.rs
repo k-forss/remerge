@@ -761,9 +761,7 @@ async fn process_workorder(state: &Arc<AppState>, workorder: Workorder) -> anyho
                                     // need to forward this line, flush them in
                                     // chronological order first.
                                     let fw = forward_buf.get_or_insert_with(Vec::new);
-                                    fw.extend_from_slice(
-                                        &bytes[clean_start..prefix_chunk_start],
-                                    );
+                                    fw.extend_from_slice(&bytes[clean_start..prefix_chunk_start]);
                                     fw.extend_from_slice(&prefix_buf[..prev_in_pfx]);
                                     clean_start = prefix_chunk_start;
                                 }
@@ -871,6 +869,13 @@ async fn process_workorder(state: &Arc<AppState>, workorder: Workorder) -> anyho
                         0
                     };
                     let forward_end = bytes.len() - prefix_tail;
+
+                    // If we are still mid-REMERGE_EVENT: at the end of this
+                    // chunk (no '\n' was found), suppress all remaining bytes
+                    // so the control-line tail is not forwarded to PTY clients.
+                    if skip_line {
+                        clean_start = forward_end;
+                    }
 
                     let forward_bytes = if let Some(mut fw) = forward_buf {
                         // Control lines were stripped — finalise output.

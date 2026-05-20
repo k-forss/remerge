@@ -1195,21 +1195,32 @@ impl Cli {
             if let Some(ref b) = bar {
                 b.finish();
             }
-            println!("Would submit workorder for: {}", atoms.join(", "));
-            println!("  Server:    {server}");
-            println!("  Client ID: {}", client_id);
-            println!("  Role:      {}", role);
-            println!("  Profile:   {}", system_id.profile);
-            println!("  Arch:      {}", system_id.arch);
-            println!("  CHOST:     {}", system_id.chost);
-            println!("  CFLAGS:    {}", portage_config.make_conf.cflags);
+            // In log_json mode stdout carries NDJSON only; route human-readable
+            // dry-run output to stderr so machine consumers see a clean stream.
+            macro_rules! dry_println {
+                ($($arg:tt)*) => {
+                    if self.log_json {
+                        eprintln!($($arg)*);
+                    } else {
+                        println!($($arg)*);
+                    }
+                };
+            }
+            dry_println!("Would submit workorder for: {}", atoms.join(", "));
+            dry_println!("  Server:    {server}");
+            dry_println!("  Client ID: {}", client_id);
+            dry_println!("  Role:      {}", role);
+            dry_println!("  Profile:   {}", system_id.profile);
+            dry_println!("  Arch:      {}", system_id.arch);
+            dry_println!("  CHOST:     {}", system_id.chost);
+            dry_println!("  CFLAGS:    {}", portage_config.make_conf.cflags);
             if let Some(ref orig) = portage_config.make_conf.original_cflags {
-                println!("    (was:    {})", orig);
+                dry_println!("    (was:    {})", orig);
             }
             if let Some((ref var, ref flags)) = portage_config.make_conf.cpu_flags {
-                println!("  {var}: {}", flags.join(" "));
+                dry_println!("  {var}: {}", flags.join(" "));
             }
-            println!(
+            dry_println!(
                 "  USE:       {}",
                 portage_config.make_conf.use_flags.join(" ")
             );

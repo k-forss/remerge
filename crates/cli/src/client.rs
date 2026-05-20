@@ -919,15 +919,18 @@ impl RemergeClient {
     fn print_event(event: &BuildEvent, verbosity: crate::verbosity::Verbosity) {
         match event {
             BuildEvent::StatusChanged { from: _, to } => {
+                use remerge_types::workorder::WorkorderStatus;
                 // Status transitions are low-signal in the default view;
                 // only show them at verbose level.
                 if verbosity.is_verbose() {
-                    let friendly = format!("{to:?}")
-                        .replace("WaitingForWorker", "waiting for worker")
-                        .replace("SyncingPortage", "syncing portage tree")
-                        .replace("Building", "building packages")
-                        .replace("Uploading", "uploading artefacts")
-                        .replace("Done", "done");
+                    let friendly = match to {
+                        WorkorderStatus::Pending => "waiting for a worker",
+                        WorkorderStatus::Provisioning => "provisioning worker",
+                        WorkorderStatus::Building => "building packages",
+                        WorkorderStatus::Completed => "done",
+                        WorkorderStatus::Failed { .. } => "failed",
+                        WorkorderStatus::Cancelled => "cancelled",
+                    };
                     if let Some(bar) = crate::status_bar::StatusBar::global() {
                         bar.set_phase(format!("Build: {friendly}"));
                     } else {
@@ -935,12 +938,14 @@ impl RemergeClient {
                     }
                 } else if let Some(bar) = crate::status_bar::StatusBar::global() {
                     // Update phase silently so elapsed time resets.
-                    let friendly = format!("{to:?}")
-                        .replace("WaitingForWorker", "waiting for a worker…")
-                        .replace("SyncingPortage", "syncing portage tree…")
-                        .replace("Building", "building packages…")
-                        .replace("Uploading", "uploading artefacts…")
-                        .replace("Done", "finishing…");
+                    let friendly = match to {
+                        WorkorderStatus::Pending => "waiting for a worker…",
+                        WorkorderStatus::Provisioning => "provisioning worker…",
+                        WorkorderStatus::Building => "building packages…",
+                        WorkorderStatus::Completed => "finishing…",
+                        WorkorderStatus::Failed { .. } => "failed",
+                        WorkorderStatus::Cancelled => "cancelled",
+                    };
                     bar.set_phase(format!("Remote build: {friendly}"));
                 }
             }
