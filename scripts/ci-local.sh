@@ -60,10 +60,10 @@ fi
 # Linux/macOS (sha256sum vs shasum).
 snapshot_mtimes() {
   if command -v sha256sum &>/dev/null; then
-    git ls-files '*.rs' '*.toml' 2>/dev/null | xargs sha256sum 2>/dev/null
+    git ls-files -z '*.rs' '*.toml' 2>/dev/null | xargs -0 sha256sum 2>/dev/null
   else
     # macOS fallback: shasum -a 256
-    git ls-files '*.rs' '*.toml' 2>/dev/null | xargs shasum -a 256 2>/dev/null
+    git ls-files -z '*.rs' '*.toml' 2>/dev/null | xargs -0 shasum -a 256 2>/dev/null
   fi
 }
 

@@ -32,7 +32,7 @@
 
 mod common;
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use axum::Router;
 use axum::extract::{Path, Query, State, WebSocketUpgrade};
@@ -45,6 +45,7 @@ use remerge_types::api::{LogEvent, LogLevel, WorkorderStatusResponse};
 use remerge_types::workorder::{
     BuildEvent, BuildProgress, WorkorderId, WorkorderResult, WorkorderStatus,
 };
+use tokio::sync::Mutex;
 use uuid::Uuid;
 
 // ─── Fixture helpers ─────────────────────────────────────────────────────────
@@ -112,7 +113,7 @@ async fn ws_progress_handler(
 ) -> impl IntoResponse {
     // Record the log_level param so tests can assert on it.
     if let Some(ref level) = params.log_level {
-        *state.received_log_level.lock().unwrap() = Some(level.clone());
+        *state.received_log_level.lock().await = Some(level.clone());
     }
 
     ws.on_upgrade(move |socket| async move {
@@ -238,8 +239,8 @@ impl MockFixtureServer {
         )
     }
 
-    fn received_log_level(&self) -> Option<String> {
-        self.received_log_level.lock().unwrap().clone()
+    async fn received_log_level(&self) -> Option<String> {
+        self.received_log_level.lock().await.clone()
     }
 }
 
@@ -266,7 +267,7 @@ async fn verbosity_quiet_sends_error_log_level() {
 
     assert_eq!(result.built_packages.len(), 1);
     assert_eq!(
-        server.received_log_level().as_deref(),
+        server.received_log_level().await.as_deref(),
         Some("error"),
         "Quiet verbosity must request log_level=error ceiling"
     );
@@ -285,7 +286,7 @@ async fn verbosity_normal_sends_info_log_level() {
         .expect("stream_progress with Normal should complete");
 
     assert_eq!(
-        server.received_log_level().as_deref(),
+        server.received_log_level().await.as_deref(),
         Some("info"),
         "Normal verbosity must request log_level=info ceiling"
     );
@@ -304,7 +305,7 @@ async fn verbosity_verbose_sends_trace_log_level() {
         .expect("stream_progress with Verbose should complete");
 
     assert_eq!(
-        server.received_log_level().as_deref(),
+        server.received_log_level().await.as_deref(),
         Some("trace"),
         "Verbose verbosity must request log_level=trace ceiling"
     );
@@ -359,7 +360,7 @@ async fn progress_url_with_query_string_completes() {
     assert_eq!(result.built_packages.len(), 1);
     // Confirm the server still received the log_level param correctly.
     assert_eq!(
-        server.received_log_level().as_deref(),
+        server.received_log_level().await.as_deref(),
         Some("trace"),
         "log_level param must be forwarded even when base URL has a query string"
     );

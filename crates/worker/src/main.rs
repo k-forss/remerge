@@ -34,10 +34,14 @@ async fn main() -> Result<()> {
             std::thread::spawn(move || {
                 while let Ok(event) = rx.recv() {
                     if let Ok(json) = serde_json::to_string(&WorkerEventEnvelope::Log(event)) {
-                        // Emit the control message as a single line so we do
-                        // not inject an extra blank line into the PTY stream
-                        // for every forwarded event.
-                        println!("REMERGE_EVENT:{json}");
+                        // Lead with '\n' so the control line always starts at
+                        // the beginning of a new line even if emerge left the
+                        // cursor mid-line in the PTY stream.  The server's
+                        // REMERGE_EVENT: filter expects lines that start with
+                        // that prefix; without the leading '\n' a log event
+                        // emitted while emerge is mid-line would be silently
+                        // lost or corrupt the PTY output.
+                        println!("\nREMERGE_EVENT:{json}");
                     }
                 }
             });
@@ -89,16 +93,7 @@ async fn main() -> Result<()> {
 
         // Determine whether we need crossdev.
         let target_chost = &workorder.portage_config.make_conf.chost;
-        let verbose = workorder.emerge_args.iter().any(|a| {
-            matches!(a.as_str(), "--verbose" | "-v")
-                || (
-                    // Clustered short flags: -vv, -vvv, etc.
-                    a.starts_with('-')
-                        && !a.starts_with("--")
-                        && !a[1..].is_empty()
-                        && a[1..].chars().all(|c| c == 'v')
-                )
-        });
+        let verbose = remerge_worker::emerge_args_verbose(&workorder.emerge_args);
         let (emerge_cmd, is_cross) = crossdev::emerge_command(&worker_chost, target_chost);
 
         if is_cross {
