@@ -1025,6 +1025,12 @@ impl Cli {
     /// At most one verbosity flag is *injected* (when none already exists in
     /// `emerge_args`); any verbosity flags already present in `emerge_args` are
     /// preserved as-is without deduplication.
+    ///
+    /// **Short-flag cluster detection** mirrors Portage's own pre-processing:
+    /// Portage's `insert_optional_args` splits `-av` into `-a -v` before
+    /// argparse sees the args, so every character in a cluster is independent.
+    /// Any cluster that contains `v` or `q` (e.g. `-av`, `-pv`, `-qv`) counts
+    /// as an already-present verbosity flag and suppresses injection.
     fn workorder_emerge_args(&self, verbosity: Verbosity) -> Vec<String> {
         let mut args = self.emerge_args.clone();
 
@@ -1032,12 +1038,17 @@ impl Cli {
         // the verbosity differs from Normal.
         if let Some(flag) = verbosity.emerge_flag() {
             let already_present = args.iter().any(|a| {
-                matches!(a.as_str(), "-q" | "--quiet" | "-v" | "--verbose") || {
-                    // Also recognise clustered short flags like -vv, -vvv, -qq.
+                // Long flags — exact match.
+                matches!(a.as_str(), "--quiet" | "--verbose") || {
+                    // Short-flag cluster: any cluster character that is 'v'
+                    // or 'q' counts as a verbosity flag.  Portage expands
+                    // -av to -a -v before option parsing, so each cluster
+                    // character is independent.
                     let s = a.as_str();
                     s.starts_with('-')
-                        && s.len() > 2
-                        && s[1..].chars().all(|c| c == 'v' || c == 'q')
+                        && !s.starts_with("--")
+                        && !s[1..].is_empty()
+                        && s[1..].chars().any(|c| c == 'v' || c == 'q')
                 }
             });
             if !already_present {
@@ -3048,6 +3059,37 @@ mod tests {
                 .count(),
             1,
             "Quiet must inject exactly one --quiet"
+        );
+
+        // -av cluster contains 'v' — portage expands -av to -a -v, so the
+        // cluster already carries a verbosity flag; no injection should occur.
+        let cli_av = Cli {
+            emerge_args: vec!["-av".to_string(), "@world".to_string()],
+            ..test_cli()
+        };
+        let args_av = cli_av.workorder_emerge_args(Verbosity::Verbose);
+        let injected: Vec<_> = args_av
+            .iter()
+            .filter(|a| *a == "--verbose" || *a == "--quiet")
+            .collect();
+        assert!(
+            injected.is_empty(),
+            "should not inject a verbosity flag when -av already present (got {injected:?})"
+        );
+
+        // -pv cluster — same rule
+        let cli_pv = Cli {
+            emerge_args: vec!["-pv".to_string(), "=dev-libs/foo-1.0".to_string()],
+            ..test_cli()
+        };
+        let args_pv = cli_pv.workorder_emerge_args(Verbosity::Verbose);
+        let injected_pv: Vec<_> = args_pv
+            .iter()
+            .filter(|a| *a == "--verbose" || *a == "--quiet")
+            .collect();
+        assert!(
+            injected_pv.is_empty(),
+            "should not inject when -pv already present (got {injected_pv:?})"
         );
     }
 }
