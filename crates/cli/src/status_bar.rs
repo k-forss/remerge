@@ -1,8 +1,10 @@
 //! Dynamic status line shown at the bottom of stderr output.
 //!
-//! The bar renders the current phase and elapsed time, updating every 100 ms.
-//! It is only active when stderr is a TTY; all methods silently no-op
-//! otherwise.
+//! On TTY stderr, the bar renders the current phase and elapsed time,
+//! updating every 100 ms. On non-TTY stderr, it falls back to emitting plain
+//! `remerge: <phase>` lines when the phase changes so redirected output and
+//! CI logs still show progress. In quiet mode, all methods silently no-op and
+//! produce no output.
 //!
 //! ## Output coordination
 //!
