@@ -714,7 +714,7 @@ pub struct Cli {
     #[arg(short = 'q', long, conflicts_with = "verbose")]
     quiet: bool,
 
-    /// Increase output verbosity.  May be repeated: -v info, -vv debug, -vvv trace.
+    /// Increase output verbosity: errors, warnings, info, and all debug/trace events.
     #[arg(short = 'v', long, action = clap::ArgAction::Count, conflicts_with = "quiet")]
     verbose: u8,
 
@@ -1022,9 +1022,7 @@ impl Cli {
     /// verbosity flag and filtering flags already handled by the worker.
     ///
     /// **Invariant**: at most one verbosity flag (`--quiet` OR `--verbose`)
-    /// appears in the returned vec.  `VerboseDebug` and `VerboseTrace` only
-    /// elevate `RUST_LOG` — emerge still receives at most one `--verbose`
-    /// regardless of how many `-v` flags the operator typed.
+    /// appears in the returned vec.
     fn workorder_emerge_args(&self, verbosity: Verbosity) -> Vec<String> {
         let mut args = self.emerge_args.clone();
 
@@ -2998,13 +2996,13 @@ mod tests {
 
     #[test]
     fn test_workorder_emerge_args_at_most_one_verbosity_flag() {
-        // VerboseTrace → exactly one --verbose injected
+        // Verbose → exactly one --verbose injected
         let cli = test_cli();
-        let args = cli.workorder_emerge_args(Verbosity::VerboseTrace);
+        let args = cli.workorder_emerge_args(Verbosity::Verbose);
         assert_eq!(
             args.iter().filter(|a| *a == "--verbose").count(),
             1,
-            "VerboseTrace must inject exactly one --verbose"
+            "Verbose must inject exactly one --verbose"
         );
 
         // If --verbose is already present, no extra flag is added
@@ -3012,7 +3010,7 @@ mod tests {
             emerge_args: vec!["--verbose".to_string(), "@world".to_string()],
             ..test_cli()
         };
-        let args = cli_v.workorder_emerge_args(Verbosity::VerboseDebug);
+        let args = cli_v.workorder_emerge_args(Verbosity::Verbose);
         let count_v = args
             .iter()
             .filter(|a| *a == "--verbose" || *a == "-v")

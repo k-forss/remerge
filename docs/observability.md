@@ -54,13 +54,11 @@ The CLI appends `?log_level=<level>` to the WebSocket URL.  The server
 parses this query parameter in the `ws_progress` handler and uses the
 resulting `LogLevel` as a ceiling filter when forwarding events:
 
-| CLI verbosity | `?log_level=` | Events forwarded                  |
-|---------------|---------------|-----------------------------------|
-| `-q` (quiet)  | `error`       | Error only                        |
-| (normal)      | `warn`        | Up to Warn (Error, Warn)          |
-| `-v`          | `info`        | Up to Info (Error, Warn, Info)    |
-| `-vv`         | `debug`       | Up to Debug (Error…Debug)         |
-| `-vvv`        | `trace`       | All events (Error…Trace)          |
+| CLI verbosity | `?log_level=` | Events forwarded                       |
+|---------------|---------------|----------------------------------------|
+| `-q` (quiet)  | `error`       | Error only                             |
+| (normal)      | `info`        | Up to Info (Error, Warn, Info)         |
+| `-v`          | `trace`       | All events (Error…Trace)               |
 
 The worker always emits up to the level configured by
 `REMERGE_WORKER_LOG_LEVEL` (default `info`).  The server stores ALL
@@ -81,8 +79,9 @@ When a CLI connects mid-build (or reconnects), the server replays up to
 256 buffered log events before switching to live forwarding.  The
 snapshot is taken **after** subscribing to the broadcast channel to avoid
 a race: any event emitted between the subscribe and snapshot is covered
-by the live channel.  Clients applying deduplication on timestamp can
-discard any duplicates in the overlap window.
+by the live channel.  The server deduplicates by full JSON fingerprint
+(exact event match), not by timestamp alone, to avoid false-positive
+suppression when multiple events share the same timestamp.
 
 ### Data types
 

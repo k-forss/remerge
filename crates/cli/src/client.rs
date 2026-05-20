@@ -1133,10 +1133,8 @@ pub(crate) fn log_event_is_visible(
     use crate::verbosity::Verbosity;
     let max_level = match verbosity {
         Verbosity::Quiet => LogLevel::Error,
-        Verbosity::Normal => LogLevel::Warn,
-        Verbosity::Verbose => LogLevel::Info,
-        Verbosity::VerboseDebug => LogLevel::Debug,
-        Verbosity::VerboseTrace => LogLevel::Trace,
+        Verbosity::Normal => LogLevel::Info,
+        Verbosity::Verbose => LogLevel::Trace,
     };
     event.level <= max_level
 }
@@ -1548,7 +1546,7 @@ mod verbosity_filter_tests {
         ));
     }
 
-    // ── Normal: only Warn and Error pass ──────────────────────────
+    // ── Normal: Error, Warn, and Info pass ────────────────────────
 
     #[test]
     fn normal_shows_error() {
@@ -1567,8 +1565,8 @@ mod verbosity_filter_tests {
     }
 
     #[test]
-    fn normal_suppresses_info() {
-        assert!(!log_event_is_visible(
+    fn normal_shows_info() {
+        assert!(log_event_is_visible(
             &make_event(LogLevel::Info),
             Verbosity::Normal
         ));
@@ -1590,7 +1588,7 @@ mod verbosity_filter_tests {
         ));
     }
 
-    // ── Verbose: Info and above pass ─────────────────────────────
+    // ── Verbose: everything passes ───────────────────────────────
 
     #[test]
     fn verbose_shows_error() {
@@ -1617,47 +1615,18 @@ mod verbosity_filter_tests {
     }
 
     #[test]
-    fn verbose_suppresses_debug() {
-        // Server sends at most Info at -v; local filter still matches server ceiling.
-        assert!(!log_event_is_visible(
+    fn verbose_shows_debug() {
+        assert!(log_event_is_visible(
             &make_event(LogLevel::Debug),
             Verbosity::Verbose
         ));
     }
 
-    // ── VerboseDebug: Debug and above pass ───────────────────────
-
     #[test]
-    fn verbose_debug_shows_debug() {
-        assert!(log_event_is_visible(
-            &make_event(LogLevel::Debug),
-            Verbosity::VerboseDebug
-        ));
-    }
-
-    #[test]
-    fn verbose_debug_suppresses_trace() {
-        assert!(!log_event_is_visible(
-            &make_event(LogLevel::Trace),
-            Verbosity::VerboseDebug
-        ));
-    }
-
-    // ── VerboseTrace: everything passes ──────────────────────────
-
-    #[test]
-    fn verbose_trace_shows_trace() {
+    fn verbose_shows_trace() {
         assert!(log_event_is_visible(
             &make_event(LogLevel::Trace),
-            Verbosity::VerboseTrace
-        ));
-    }
-
-    #[test]
-    fn verbose_trace_shows_error() {
-        assert!(log_event_is_visible(
-            &make_event(LogLevel::Error),
-            Verbosity::VerboseTrace
+            Verbosity::Verbose
         ));
     }
 }

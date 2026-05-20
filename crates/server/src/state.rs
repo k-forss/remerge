@@ -221,7 +221,10 @@ impl AppState {
     /// The snapshot is taken AFTER subscribing to the channel to avoid a
     /// race where a new event is emitted between the snapshot and subscribe.
     /// Callers replay the snapshot first, then drain from the receiver,
-    /// deduplicating any overlap by timestamp.
+    /// deduplicating by full JSON fingerprint (the server serialises each
+    /// event and uses a `HashSet<String>` to track what was already sent in
+    /// the snapshot) to prevent false-positive suppression when multiple
+    /// events share the same timestamp.
     ///
     /// Returns `None` if the workorder has no log channel (not yet started or
     /// already cleaned up).

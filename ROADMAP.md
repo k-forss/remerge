@@ -16,7 +16,7 @@ verbose for debugging, and a sensible default in between.
 ## Decisions
 
 - [✓] Verbosity flags follow portage convention: `-q` for quiet, `-v` for
-  verbose, `-vv`/`-vvv` for deeper traces.
+  verbose.
 - [✓] `-v` flags couple to `RUST_LOG` elevation unless `RUST_LOG` is
   explicitly set by the caller.
 - [✓] Verbosity flags are forwarded to the remote emerge invocation so emerge
@@ -25,8 +25,9 @@ verbose for debugging, and a sensible default in between.
   feedback without cluttering stdout.
 - [✓] The status bar is hidden during PTY streaming so raw emerge output
   reaches the terminal unobstructed.
-- [✓] `StatusChanged` events update the status bar silently at normal
-  verbosity and print a human-readable message at verbose level.
+- [✓] `StatusChanged` events always update the status bar phase silently;
+  only when no status bar is active (non-TTY mode) is a brief message printed
+  via `eprintln!` at verbose level.
 - [✓] Watchdog heartbeats update the status bar phase rather than emitting
   timed `eprintln!` spam; non-TTY environments receive log-line fallback.
 - [✓] The status bar uses a 100 ms background redraw loop and cleans up on
@@ -39,20 +40,19 @@ verbose for debugging, and a sensible default in between.
   PTY output.
 - [✓] Portage `-v` ("verbose metadata: USE flags, GNU info, repo sources")
   maps to: status bar + verbose `StatusChanged` prints + trace ID + structured
-  server-side log events forwarded back over WS at `--verbose-events` level.
-- [✓] `RUST_LOG` at `Normal` should default to `"warn"` (not `"error"`) so
-  internal warnings surface without adding debug noise.
+  server-side log events forwarded back over WS at full trace level.
+- [✓] `RUST_LOG` at `Normal` should default to `"info"` so informational
+  messages surface without adding debug noise.
 - [✓] `emerge --sync` runs with `--quiet --ask=n` hardcoded in the worker;
   at `Verbose+` the `--quiet` flag should be omitted so the operator can see
   sync progress in the PTY stream.
-- [✓] At `-vv`, worker internal `tracing::info!` events should be forwarded
-  back to the CLI as structured log frames over the progress WebSocket,
-  distinct from raw PTY binary frames.
+- [✓] At `-v`, worker internal `tracing::info!` and deeper events are
+  forwarded back to the CLI as structured log frames over the progress
+  WebSocket, distinct from raw PTY binary frames.
 - [✓] The status bar must detect non-TTY stderr and become a no-op (write
   log-line progress instead) to avoid noise in CI pipelines and pipes.
-- [✓] Multi-level verbose (`-vv`, `-vvv`) stops injecting repeated
-  `--verbose` flags into emerge args; emerge only receives `--verbose` once
-  at most — additional levels only elevate the CLI's own `RUST_LOG`.
+- [✓] `-v` does not inject repeated `--verbose` flags into emerge args;
+  emerge only receives `--verbose` once at most.
 - [✓] `LogEvent` frames are buffered per-workorder (bounded ring buffer,
   256 events) and replayed to a connecting CLI before switching to live
   forwarding, so late connections (e.g. `remerge watch <id>`) see the full
@@ -70,10 +70,8 @@ verbose for debugging, and a sensible default in between.
 
 - [✓] Quiet mode (`-q`) suppresses non-error CLI output.
 - [✓] Default mode shows phase transitions and final results only.
-- [✓] Verbose mode (`-v`) adds `StatusChanged` transitions, trace IDs, and
-  tool-level messages.
-- [✓] Deeper verbose levels (`-vv`, `-vvv`) elevate `RUST_LOG` to `debug`
-  and `trace`.
+- [✓] Verbose mode (`-v`) adds `StatusChanged` transitions, trace IDs,
+  and all log events including debug and trace.
 - [✓] PTY bytes from the remote build always reach stdout unmodified
   regardless of verbosity level.
 - [✓] The status bar never interleaves with stdout output.
@@ -83,7 +81,7 @@ verbose for debugging, and a sensible default in between.
   treated as the user's preferred verbosity when no explicit CLI flag overrides
   it; both the CLI's own output level and the injected emerge arg are derived
   from this fallback.
-- [✓] Worker internal log events are never silently discarded at `-vv` —
+- [✓] Worker internal log events are never silently discarded at `-v` —
   they are forwarded back to the CLI as structured WS text frames alongside
   PTY binary frames so the operator has full visibility without needing to
   connect to a separate log aggregator.
@@ -93,7 +91,7 @@ verbose for debugging, and a sensible default in between.
 - [✓] Add `-q`/`-v` CLI flags with portage-compatible semantics.
   - [✓] `-q` and `-v` are mutually exclusive (`conflicts_with`).
   - [✓] `-v` uses `clap::ArgAction::Count` for graduated levels.
-- [✓] Add `Verbosity` enum: `Quiet / Normal / Verbose / VerboseDebug / VerboseTrace`.
+- [✓] Add `Verbosity` enum: `Quiet / Normal / Verbose`.
   - [✓] `from_flags(quiet, verbose_count, emerge_default_opts)` — derives
     from CLI flags, falls back to `EMERGE_DEFAULT_OPTS` portage env.
   - [✓] `early_detect()` — pre-clap argv scan used in `main()` before
@@ -199,8 +197,8 @@ PTY relay already provides. Our CLI layers phase messages and a status bar on to
    the PTY stream, matching what `emerge --sync` shows locally.
 3. **crossdev `--quiet`** — Similarly hard-coded in `crates/worker/src/crossdev.rs`
    for cross-compilation setup. Should be conditional.
-4. **`-vv`/`-vvv` don't inject repeated `--verbose`** — emerge only respects
-   one `--verbose` flag; extra levels must only elevate `RUST_LOG`.
+4. **No repeated `--verbose` injection** — emerge only respects one `--verbose`
+   flag; `-v` injects it once and also elevates `RUST_LOG`.
 5. **Quiet mode and `SyncProgressReporter`** — At `-q` the sync progress bar
    should be suppressed entirely; only a one-line "syncing portage tree…" and
    final status should print.
@@ -248,8 +246,8 @@ The WebSocket progress stream already carries two frame types:
 A third class of text frame, **`LogEvent`**, can be added to forward
 `tracing::warn!` / `tracing::info!` records from the server and worker back to
 the CLI. At normal verbosity these are discarded; at `-v` they are printed as
-annotated lines; at `-vv` they are streamed live; at `-vvv` debug records
-follow.
+annotated lines; at `-v` they are streamed live at the verbosity level
+configured by `REMERGE_WORKER_LOG_LEVEL`.
 
 This avoids adding OpenTelemetry infrastructure requirements for local
 development while making OTLP side-by-side export still work for production.
@@ -326,10 +324,8 @@ In `client.rs`, add a match arm for `LogEvent` frames:
 | Verbosity | Behaviour |
 |-----------|-----------|
 | Quiet | discard |
-| Normal | `Warn`/`Error` only → print prefixed with `▲ warn:` / `✗ error:` |
-| Verbose | `Info`+above → print prefixed with module path |
-| VerboseDebug | `Debug`+above |
-| VerboseTrace | `Trace`+above |
+| Normal | `Info`/`Warn`/`Error` → print prefixed with `▲ warn:` / `✗ error:` |
+| Verbose | `Trace`+above → print prefixed with module path |
 
 The client still applies local filtering as a defence-in-depth layer, but the
 server's per-connection filter (E3) is the authoritative gate.
@@ -373,7 +369,7 @@ suppressed. This makes `remerge` suitable for CI log-capture tooling.
   built by `stream_progress()`.
 - [✓] E7 · Add `--log-json` flag and JSON output mode.
 - [✓] E8 · Document OTLP vs WS-log duality in `docs/observability.md`: OTLP
-  for production, WS log forwarding for development / `-vv`. Document the
+  for production, WS log forwarding for development / `-v`. Document the
   scope filter invariant (client only sees its own workorder's events).
 
 ## Immediate Next Slice

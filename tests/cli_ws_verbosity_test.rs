@@ -274,7 +274,7 @@ async fn verbosity_quiet_sends_error_log_level() {
 
 /// `stream_progress` must send `?log_level=warn` for Normal verbosity.
 #[tokio::test]
-async fn verbosity_normal_sends_warn_log_level() {
+async fn verbosity_normal_sends_info_log_level() {
     use remerge::verbosity::Verbosity;
 
     let server = MockFixtureServer::start().await;
@@ -286,14 +286,14 @@ async fn verbosity_normal_sends_warn_log_level() {
 
     assert_eq!(
         server.received_log_level().as_deref(),
-        Some("warn"),
-        "Normal verbosity must request log_level=warn ceiling"
+        Some("info"),
+        "Normal verbosity must request log_level=info ceiling"
     );
 }
 
-/// `stream_progress` must send `?log_level=info` for Verbose verbosity.
+/// `stream_progress` must send `?log_level=trace` for Verbose verbosity.
 #[tokio::test]
-async fn verbosity_verbose_sends_info_log_level() {
+async fn verbosity_verbose_sends_trace_log_level() {
     use remerge::verbosity::Verbosity;
 
     let server = MockFixtureServer::start().await;
@@ -305,46 +305,8 @@ async fn verbosity_verbose_sends_info_log_level() {
 
     assert_eq!(
         server.received_log_level().as_deref(),
-        Some("info"),
-        "Verbose verbosity must request log_level=info ceiling"
-    );
-}
-
-/// `stream_progress` must send `?log_level=debug` for VerboseDebug.
-#[tokio::test]
-async fn verbosity_verbose_debug_sends_debug_log_level() {
-    use remerge::verbosity::Verbosity;
-
-    let server = MockFixtureServer::start().await;
-    let c = client(&server.base_url);
-
-    c.stream_progress(&server.ws_url(), Verbosity::VerboseDebug, false)
-        .await
-        .expect("stream_progress with VerboseDebug should complete");
-
-    assert_eq!(
-        server.received_log_level().as_deref(),
-        Some("debug"),
-        "VerboseDebug verbosity must request log_level=debug ceiling"
-    );
-}
-
-/// `stream_progress` must send `?log_level=trace` for VerboseTrace.
-#[tokio::test]
-async fn verbosity_verbose_trace_sends_trace_log_level() {
-    use remerge::verbosity::Verbosity;
-
-    let server = MockFixtureServer::start().await;
-    let c = client(&server.base_url);
-
-    c.stream_progress(&server.ws_url(), Verbosity::VerboseTrace, false)
-        .await
-        .expect("stream_progress with VerboseTrace should complete");
-
-    assert_eq!(
-        server.received_log_level().as_deref(),
         Some("trace"),
-        "VerboseTrace verbosity must request log_level=trace ceiling"
+        "Verbose verbosity must request log_level=trace ceiling"
     );
 }
 
@@ -398,7 +360,7 @@ async fn progress_url_with_query_string_completes() {
     // Confirm the server still received the log_level param correctly.
     assert_eq!(
         server.received_log_level().as_deref(),
-        Some("info"),
+        Some("trace"),
         "log_level param must be forwarded even when base URL has a query string"
     );
 }
