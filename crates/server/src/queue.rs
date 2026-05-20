@@ -660,6 +660,13 @@ async fn process_workorder(state: &Arc<AppState>, workorder: Workorder) -> anyho
         let mut at_line_start = true;
         let mut prefix_buf: Vec<u8> = Vec::with_capacity(REMERGE_PREFIX.len() + 1);
         let mut skip_line = false;
+        // When the worker emits `\nREMERGE_EVENT:…`, the leading `\n` is
+        // needed to ensure we are at a line boundary, but it must not leak
+        // to PTY WS clients.  `pending_newline` holds a single `\n` that
+        // arrived while in passthrough mode; it is either forwarded once we
+        // confirm the next bytes are NOT `REMERGE_EVENT:`, or dropped
+        // silently when a control line immediately follows.
+        let mut pending_newline = false;
         let mut event_line_buf: Vec<u8> = Vec::new();
         let mut pattern_buf: Vec<u8> = Vec::with_capacity(4096);
 
@@ -756,6 +763,15 @@ async fn process_workorder(state: &Arc<AppState>, workorder: Workorder) -> anyho
                                 // before we accumulated enough bytes to match the
                                 // prefix — short/empty line.  Forward and run
                                 // pattern matching.
+                                //
+                                // Flush any held newline before these bytes;
+                                // this short line confirms we are not in a
+                                // REMERGE_EVENT: control sequence.
+                                if pending_newline {
+                                    let fw = forward_buf.get_or_insert_with(Vec::new);
+                                    fw.push(b'\n');
+                                    pending_newline = false;
+                                }
                                 if prev_in_pfx > 0 {
                                     // Prev-chunk bytes aren't in bytes[]; if we
                                     // need to forward this line, flush them in
@@ -794,6 +810,14 @@ async fn process_workorder(state: &Arc<AppState>, workorder: Workorder) -> anyho
                             } else if REMERGE_PREFIX[..n] != prefix_buf[..] {
                                 // Prefix mismatch — regular PTY line; switch
                                 // to passthrough for the rest of the line.
+                                //
+                                // Flush any held newline first; it belongs
+                                // before these regular PTY line bytes.
+                                if pending_newline {
+                                    let fw = forward_buf.get_or_insert_with(Vec::new);
+                                    fw.push(b'\n');
+                                    pending_newline = false;
+                                }
                                 if prev_in_pfx > 0 {
                                     // Prev-chunk bytes aren't in bytes[]; must
                                     // flush them explicitly.
@@ -812,6 +836,11 @@ async fn process_workorder(state: &Arc<AppState>, workorder: Workorder) -> anyho
                                 at_line_start = false;
                             } else if n == REMERGE_PREFIX.len() {
                                 // Exact prefix match — REMERGE_EVENT: line.
+                                // Drop the held newline: it was the worker's
+                                // line-boundary marker emitted solely to place
+                                // the control line at line-start, and must not
+                                // appear in the PTY WS stream.
+                                pending_newline = false;
                                 // Flush clean bytes up to the control-line
                                 // start; do NOT forward the prefix itself.
                                 let fw = forward_buf.get_or_insert_with(Vec::new);
@@ -843,6 +872,15 @@ async fn process_workorder(state: &Arc<AppState>, workorder: Workorder) -> anyho
                                 pattern_buf.clear();
                                 at_line_start = true;
                                 if b == b'\n' {
+                                    // Hold this newline: if the next bytes
+                                    // begin REMERGE_EVENT: we drop it so the
+                                    // worker's line-boundary marker does not
+                                    // leak to PTY WS clients.  Otherwise it
+                                    // is flushed at the next resolution point.
+                                    let fw = forward_buf.get_or_insert_with(Vec::new);
+                                    fw.extend_from_slice(&bytes[clean_start..bi]);
+                                    clean_start = bi + 1;
+                                    pending_newline = true;
                                     match_emerge_line(
                                         &line,
                                         &re_emerging,

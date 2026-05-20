@@ -16,6 +16,9 @@ HOOK_SRC="$REPO_DIR/.git-hooks"
 # worktrees (where .git is a file, not a directory) and other non-standard
 # setups (e.g. $GIT_DIR env var, bare repos used with worktrees).
 HOOK_DST="$(git -C "$REPO_DIR" rev-parse --git-path hooks)"
+# git rev-parse --git-path may return a relative path (e.g. .git/hooks in a
+# regular clone).  Make it absolute so mkdir/cp work regardless of CWD.
+[[ "$HOOK_DST" = /* ]] || HOOK_DST="$REPO_DIR/$HOOK_DST"
 
 # Ensure the hooks directory exists (may be absent in a fresh worktree or if
 # hooks were manually removed).
