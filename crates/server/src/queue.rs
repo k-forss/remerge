@@ -764,6 +764,27 @@ async fn process_workorder(state: &Arc<AppState>, workorder: Workorder) -> anyho
                                 // prefix — short/empty line.  Forward and run
                                 // pattern matching.
                                 //
+                                // Special case: a completely standalone '\n' at a
+                                // fresh line-start (n == 1, prev_in_pfx == 0) is
+                                // the worker's line-boundary marker emitted just
+                                // before a REMERGE_EVENT: control line.  Hold it
+                                // as pending_newline — exactly as the passthrough
+                                // branch does — so it is dropped on a control
+                                // match and forwarded unchanged otherwise.
+                                if b == b'\n' && n == 1 && prev_in_pfx == 0 {
+                                    if pending_newline {
+                                        let fw = forward_buf.get_or_insert_with(Vec::new);
+                                        fw.push(b'\n');
+                                    }
+                                    let fw = forward_buf.get_or_insert_with(Vec::new);
+                                    fw.extend_from_slice(&bytes[clean_start..bi]);
+                                    clean_start = bi + 1;
+                                    pending_newline = true;
+                                    prefix_buf.clear();
+                                    // at_line_start stays true
+                                    continue;
+                                }
+                                //
                                 // Flush any held newline before these bytes;
                                 // this short line confirms we are not in a
                                 // REMERGE_EVENT: control sequence.

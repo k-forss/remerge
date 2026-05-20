@@ -1201,6 +1201,15 @@ impl Cli {
         {
             bar.silence();
         }
+        // Retroactively update the tracing subscriber's EnvFilter to match the
+        // final verbosity.  This handles the case where EMERGE_DEFAULT_OPTS from
+        // make.conf sets --quiet or --verbose but RUST_LOG was not set explicitly
+        // in the environment, meaning the subscriber was initialised with the
+        // default "info" fallback.  Only do this when RUST_LOG is absent so we
+        // do not override a filter the operator set intentionally.
+        if std::env::var_os("RUST_LOG").is_none() {
+            remerge_observability::set_log_level(verbosity.rust_log_level());
+        }
 
         if self.dry_run {
             if let Some(ref b) = bar {
