@@ -109,7 +109,7 @@ impl Verbosity {
         }
     }
 
-    /// Whether this level shows informational messages.
+    /// Whether this is the `Verbose` level (log_level=trace; all events shown).
     pub fn is_verbose(self) -> bool {
         self >= Verbosity::Verbose
     }

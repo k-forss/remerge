@@ -53,14 +53,18 @@ if [[ $# -gt 0 ]]; then
   done
 fi
 
-# ── Staged-file snapshot ──────────────────────────────────────────────────────
-# Snapshot of working-tree mtimes before any auto-fixes, used to detect
-# which files were actually modified across iterations.
+# ── Content snapshot ──────────────────────────────────────────────────────────
+# Snapshot of file contents (via SHA-256) before any auto-fixes, used to detect
+# which files were actually modified across iterations.  Content hashing avoids
+# the second-resolution mtime ambiguity of stat(1) and is portable across
+# Linux/macOS (sha256sum vs shasum).
 snapshot_mtimes() {
-  # Print "<mtime> <path>" for every tracked .rs/.toml file.
-  git ls-files '*.rs' '*.toml' 2>/dev/null | while IFS= read -r f; do
-    [[ -f "$f" ]] && stat -c '%Y %n' "$f"
-  done
+  if command -v sha256sum &>/dev/null; then
+    git ls-files '*.rs' '*.toml' 2>/dev/null | xargs sha256sum 2>/dev/null
+  else
+    # macOS fallback: shasum -a 256
+    git ls-files '*.rs' '*.toml' 2>/dev/null | xargs shasum -a 256 2>/dev/null
+  fi
 }
 
 # ── fmt + clippy loop ─────────────────────────────────────────────────────────

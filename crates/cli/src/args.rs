@@ -44,7 +44,7 @@ pub async fn reconcile_final_state_parity_into(
     }
 
     eprintln!(
-        "Reconciling final-state parity for {} file(s), {} director(y/ies), and {} symlink(s)…",
+        "Reconciling final-state parity for {} file(s), {} directories, and {} symlink(s)…",
         result.parity_manifest.files.len(),
         result.parity_manifest.directories.len(),
         result.parity_manifest.symlinks.len()
@@ -718,9 +718,10 @@ pub struct Cli {
     #[arg(short = 'v', long, action = clap::ArgAction::Count, conflicts_with = "quiet")]
     verbose: u8,
 
-    /// Emit build events as newline-delimited JSON (NDJSON) instead of
-    /// human-readable output.  Implies --quiet for human messages so the JSON
-    /// stream is machine-parseable.  Can also be enabled with the
+    /// Emit build events as newline-delimited JSON (NDJSON) on stderr instead of
+    /// human-readable output.  Suppresses the status bar and human progress
+    /// messages; local `emerge` output (stdout/stderr) is unaffected unless
+    /// `--quiet` or `--no-local` is also passed.  Can also be enabled with the
     /// REMERGE_LOG_JSON=1 environment variable.
     #[arg(long, env = "REMERGE_LOG_JSON")]
     log_json: bool,
@@ -1021,8 +1022,9 @@ impl Cli {
     /// Build the `emerge_args` slice to submit in the workorder, injecting a
     /// verbosity flag and filtering flags already handled by the worker.
     ///
-    /// **Invariant**: at most one verbosity flag (`--quiet` OR `--verbose`)
-    /// appears in the returned vec.
+    /// At most one verbosity flag is *injected* (when none already exists in
+    /// `emerge_args`); any verbosity flags already present in `emerge_args` are
+    /// preserved as-is without deduplication.
     fn workorder_emerge_args(&self, verbosity: Verbosity) -> Vec<String> {
         let mut args = self.emerge_args.clone();
 
@@ -1271,7 +1273,9 @@ impl Cli {
                 "Workorder {} submitted — streaming progress…",
                 resp.workorder_id
             );
-            if let Some(ref trace_id) = resp.trace_id {
+            if let Some(ref trace_id) = resp.trace_id
+                && verbosity.is_verbose()
+            {
                 eprintln!("Trace ID: {trace_id}");
             }
         }

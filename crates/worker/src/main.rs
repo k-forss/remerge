@@ -89,10 +89,16 @@ async fn main() -> Result<()> {
 
         // Determine whether we need crossdev.
         let target_chost = &workorder.portage_config.make_conf.chost;
-        let verbose = workorder
-            .emerge_args
-            .iter()
-            .any(|a| a == "--verbose" || a == "-v");
+        let verbose = workorder.emerge_args.iter().any(|a| {
+            matches!(a.as_str(), "--verbose" | "-v")
+                || (
+                    // Clustered short flags: -vv, -vvv, etc.
+                    a.starts_with('-')
+                        && !a.starts_with("--")
+                        && !a[1..].is_empty()
+                        && a[1..].chars().all(|c| c == 'v')
+                )
+        });
         let (emerge_cmd, is_cross) = crossdev::emerge_command(&worker_chost, target_chost);
 
         if is_cross {
