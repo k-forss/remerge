@@ -718,7 +718,7 @@ pub struct Cli {
     #[arg(short = 'v', long, action = clap::ArgAction::Count, conflicts_with = "quiet")]
     verbose: u8,
 
-    /// Emit build events as newline-delimited JSON (NDJSON) on stderr instead of
+    /// Emit build events as newline-delimited JSON (NDJSON) on stdout instead of
     /// human-readable output.  Suppresses the status bar and human progress
     /// messages; local `emerge` output (stdout/stderr) is unaffected unless
     /// `--quiet` or `--no-local` is also passed.  Can also be enabled with the

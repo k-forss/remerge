@@ -188,9 +188,9 @@ PTY relay already provides. Our CLI layers phase messages and a status bar on to
 
 ### Identified gaps
 
-1. **`rust_log_level()` Normal → `"error"`** — Should be `"warn"` so internal
-   warnings surface (e.g. "HMAC key missing", "pool exhausted") without adding
-   debug noise at default verbosity.
+1. **`rust_log_level()` Normal → `"error"`** — Should be `"info"` so internal
+   warnings and info events surface (e.g. "HMAC key missing", "pool exhausted")
+   without adding debug noise at default verbosity.
 2. **`emerge --sync --quiet`** — The worker hard-codes `--quiet --ask=n` for
    the portage sync step in `crates/worker/src/builder.rs`. At `Verbose+` the
    `--quiet` should be stripped so the operator can see rsync/sync progress in
