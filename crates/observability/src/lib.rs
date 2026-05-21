@@ -6,11 +6,34 @@ use opentelemetry_sdk::Resource;
 use opentelemetry_sdk::propagation::TraceContextPropagator;
 use opentelemetry_sdk::trace::{IdGenerator, RandomIdGenerator, SdkTracerProvider};
 use remerge_types::trace::TraceContext;
+use std::sync::OnceLock;
 use tracing::Span;
 use tracing_opentelemetry::OpenTelemetrySpanExt;
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::reload;
 use tracing_subscriber::util::SubscriberInitExt;
+
+pub mod ws_log;
+
+type FilterReloadFn = Box<dyn Fn(&str) + Send + Sync>;
+
+/// Stored after `init_tracing` so callers can retroactively update the log
+/// level once the final verbosity is known (e.g. after reading
+/// `EMERGE_DEFAULT_OPTS` from portage config).
+static FILTER_RELOAD: OnceLock<FilterReloadFn> = OnceLock::new();
+
+/// Update the active EnvFilter level.
+///
+/// No-op if `init_tracing` has not been called yet, or if `RUST_LOG` was
+/// set explicitly in the process environment (the caller is responsible for
+/// only calling this when the subscriber was initialised with a default
+/// fallback level).
+pub fn set_log_level(level: &str) {
+    if let Some(f) = FILTER_RELOAD.get() {
+        f(level);
+    }
+}
 
 pub struct TelemetryGuard {
     provider: Option<SdkTracerProvider>,
@@ -25,6 +48,14 @@ impl Drop for TelemetryGuard {
 }
 
 pub fn init_tracing(service_name: &'static str, json: bool) -> Result<TelemetryGuard> {
+    init_tracing_with_ws_log(service_name, json, None)
+}
+
+pub fn init_tracing_with_ws_log(
+    service_name: &'static str,
+    json: bool,
+    ws_log: Option<ws_log::WsLogLayer>,
+) -> Result<TelemetryGuard> {
     global::set_text_map_propagator(TraceContextPropagator::new());
 
     let resource = Resource::builder_empty()
@@ -45,16 +76,25 @@ pub fn init_tracing(service_name: &'static str, json: bool) -> Result<TelemetryG
     global::set_tracer_provider(provider.clone());
 
     let telemetry_layer = tracing_opentelemetry::layer().with_tracer(tracer);
-    let env_filter = EnvFilter::from_default_env();
+    let base_filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
+    let (env_filter, reload_handle) = reload::Layer::new(base_filter);
+    // Store a type-erased reload callback so callers can update the level
+    // after portage config is read (EMERGE_DEFAULT_OPTS).
+    let _ = FILTER_RELOAD.set(Box::new(move |level: &str| {
+        let new_filter = EnvFilter::new(level);
+        let _ = reload_handle.modify(|f| *f = new_filter);
+    }));
 
     if json {
         tracing_subscriber::registry()
+            .with(ws_log)
             .with(env_filter)
             .with(telemetry_layer)
             .with(tracing_subscriber::fmt::layer().json())
             .init();
     } else {
         tracing_subscriber::registry()
+            .with(ws_log)
             .with(env_filter)
             .with(telemetry_layer)
             .with(tracing_subscriber::fmt::layer())
