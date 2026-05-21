@@ -45,12 +45,18 @@ async fn main() -> Result<()> {
                         // lost or corrupt the PTY output.
                         //
                         // Stdout in a Docker attach context is a pipe and is
-                        // therefore block-buffered.  Flush explicitly after
-                        // each control line so log events are delivered to the
-                        // server in real time rather than waiting for the
-                        // OS buffer to fill.
+                        // therefore block-buffered by default.  Build the
+                        // entire control line as a single byte slice and use
+                        // write_all() so the OS issues one write() syscall for
+                        // the whole payload.  On Linux, pipe writes up to
+                        // PIPE_BUF (4096 bytes) are atomic, preventing byte
+                        // interleaving between this thread and emerge's own
+                        // writes to the inherited stdout fd.  flush() is still
+                        // called so the bytes leave Rust's internal buffer
+                        // immediately.
+                        let msg = format!("\nREMERGE_EVENT:{json}\n").into_bytes();
                         let mut out = stdout.lock();
-                        let _ = writeln!(out, "\nREMERGE_EVENT:{json}");
+                        let _ = out.write_all(&msg);
                         let _ = out.flush();
                     }
                 }

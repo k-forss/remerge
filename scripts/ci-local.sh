@@ -123,7 +123,7 @@ if [[ $RUN_FMT -eq 1 ]] || [[ $RUN_CLIPPY -eq 1 ]]; then
     warn "Auto-fixes were applied. Files modified:"
     # Print only the paths that changed.
     diff <(echo "$BEFORE") <(echo "$AFTER") \
-      | grep '^[<>]' | awk '{print $3}' | sort -u \
+      | grep '^[<>]' | awk '{print $2}' | sort -u \
       | while IFS= read -r f; do warn "  $f"; done
     warn "Review the changes above and commit again."
     exit 1
