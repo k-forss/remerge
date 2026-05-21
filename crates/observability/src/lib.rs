@@ -16,10 +16,12 @@ use tracing_subscriber::util::SubscriberInitExt;
 
 pub mod ws_log;
 
+type FilterReloadFn = Box<dyn Fn(&str) + Send + Sync>;
+
 /// Stored after `init_tracing` so callers can retroactively update the log
 /// level once the final verbosity is known (e.g. after reading
 /// `EMERGE_DEFAULT_OPTS` from portage config).
-static FILTER_RELOAD: OnceLock<Box<dyn Fn(&str) + Send + Sync>> = OnceLock::new();
+static FILTER_RELOAD: OnceLock<FilterReloadFn> = OnceLock::new();
 
 /// Update the active EnvFilter level.
 ///
