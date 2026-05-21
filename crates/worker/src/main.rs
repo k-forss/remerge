@@ -32,6 +32,8 @@ async fn main() -> Result<()> {
             let (tx, rx) = std::sync::mpsc::sync_channel::<remerge_types::api::LogEvent>(512);
 
             std::thread::spawn(move || {
+                use std::io::Write as _;
+                let stdout = std::io::stdout();
                 while let Ok(event) = rx.recv() {
                     if let Ok(json) = serde_json::to_string(&WorkerEventEnvelope::Log(event)) {
                         // Lead with '\n' so the control line always starts at
@@ -41,7 +43,15 @@ async fn main() -> Result<()> {
                         // that prefix; without the leading '\n' a log event
                         // emitted while emerge is mid-line would be silently
                         // lost or corrupt the PTY output.
-                        println!("\nREMERGE_EVENT:{json}");
+                        //
+                        // Stdout in a Docker attach context is a pipe and is
+                        // therefore block-buffered.  Flush explicitly after
+                        // each control line so log events are delivered to the
+                        // server in real time rather than waiting for the
+                        // OS buffer to fill.
+                        let mut out = stdout.lock();
+                        let _ = writeln!(out, "\nREMERGE_EVENT:{json}");
+                        let _ = out.flush();
                     }
                 }
             });

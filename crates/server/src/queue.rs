@@ -955,6 +955,24 @@ async fn process_workorder(state: &Arc<AppState>, workorder: Workorder) -> anyho
             }
         }
 
+        // Output stream ended — flush any bytes that the state machine was
+        // withholding while waiting to determine whether they form a
+        // REMERGE_EVENT: prefix.  This prevents the final PTY output from
+        // being silently truncated when the container exits mid-line or
+        // exactly at a line boundary.
+        if !skip_line {
+            let mut tail: Vec<u8> = Vec::new();
+            if pending_newline {
+                tail.push(b'\n');
+            }
+            if !prefix_buf.is_empty() {
+                tail.extend_from_slice(&prefix_buf);
+            }
+            if !tail.is_empty() {
+                let _ = raw_tx.send(bytes::Bytes::from(tail));
+            }
+        }
+
         // Output stream ended — abort the stdin forwarder.
         stdin_handle.abort();
     });
